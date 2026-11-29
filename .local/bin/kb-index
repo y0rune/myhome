@@ -30,9 +30,10 @@ def gist(line, width=110):
     # first content line of a section, without markdown noise
     table = line.lstrip().startswith("|")
     s = re.sub(r"\[\[([^]|#]*#)?([^]|]+)(\|[^]]+)?\]\]", r"\2", line)
-    s = re.sub(r"[*`>]|^\s*[-+]\s+|^\s*\d+\.\s+|^\|\s*", "", s).replace(" | ", ", ").strip(" |")
+    s = re.sub(r"[*`]|%%|^\s*>+\s*|^\s*[-+]\s+|^\s*\d+\.\s+|^\|\s*", "", s).replace(" | ", ", ").strip(" |")
     s = ("table: " if table else "") + re.sub(r"\s+", " ", re.sub(r"\s*,\s*", ", ", s))
-    return s if len(s) <= width else s[: width - 1].rstrip() + "…"
+    s = s if len(s) <= width else s[: width - 1].rstrip() + "…"
+    return s.replace("<", "\\<")  # a bare <tag makes Obsidian show the rest of the note as raw text
 
 
 def main():
@@ -46,7 +47,7 @@ def main():
         "---",
         "# Index",
         "",
-        "Generated, do not edit by hand: L<start>-<end> = file lines, read just that range. Rerun `kb-index` after any KB edit (line numbers shift).",
+        "Generated, do not edit by hand: `L<start>-<end>` = file lines, read just that range. Rerun `kb-index` after any KB edit (line numbers shift).",
     ]
     folder, skipped = None, []
     for p in notes:
