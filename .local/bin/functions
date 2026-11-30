@@ -8,21 +8,51 @@
 # Colours
 RED='\033[0;31m'
 GREEN='\033[0;0;32m'
+YELLOW='\033[0;33m'
 NC='\033[0m'
 
+# Print a green "[+] <date> [INFO]" log line to stdout.
+# Usage: timestamp <message...>
+# Example: timestamp "Backup started"
 function timestamp() {
     echo -e "${GREEN}[+]${NC} $(date +'%F %T') [INFO] $*"
 }
 
+# Print a red "[-] <date> [ERROR]" log line to stderr and EXIT the script.
+# The exit code is 0, so the caller does not see a failure.
+# Usage: err <message...>
+# Example: rsync a b || err "Upload failed"
 function err() {
     echo -e "${RED}[-] $(date +'%F %T') [ERROR] $*${NC}" >&2
     exit 0
 }
 
+# Print a red "[-] <date> [ERROR]" log line to stderr.
+# The exit code is 0, so the caller does not see a failure.
+# Usage: err_msg <message...>
+# Example: rsync a b || err_msg "Upload failed"
+function err_msg() {
+    echo -e "${RED}[-] $(date +'%F %T') [ERROR] $*${NC}" >&2
+}
+
+
+# Print a yellow "[-] <date> [DEBUG]" log line to stderr.
+# Usage: timestamp_debug <message...>
+# Example: timestamp_debug "DIR=$DIR"
+function timestamp_debug() {
+    echo -e "${YELLOW}[-] $(date +'%F %T') [DEBUG] $*${NC}" >&2
+}
+
+# Delete everything in $DIR/logs older than 365 days. Set DIR first.
+# Usage: DIR=<dir>; removelogs
 function removelogs() {
     find "$DIR/logs" -mindepth 1 -mtime +365 -delete
 }
 
+# Log start, run the command, log end; calls err (exits) when it fails.
+# One simple command only: no pipes, && or redirections.
+# Usage: command_start <command> [args...]
+# Example: command_start rsync -a src/ host:/backup/
 function command_start() {
     timestamp "Command $* has been started."
     if ! "$@"; then
@@ -32,6 +62,9 @@ function command_start() {
     timestamp "Command $* has been ended."
 }
 
+# Check that a command is available; calls err (exits) when it is not.
+# Usage: command_exists <command>
+# Example: command_exists jq
 function command_exists() {
     if command -v "$1" > /dev/null 2>&1; then
         timestamp "Command $1 has been found"
