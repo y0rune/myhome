@@ -529,10 +529,11 @@ function install_streamlink() {
 }
 
 function install_brew_programs() {
-    # Install brew programs; ~/.brew_programs_disable lists what this machine skips
+    # Install brew programs; ~/.brew_programs_disable lists what every machine skips, _work only the work MacBook
     local INSTALLED DISABLED
     INSTALLED=$(brew list -1)
     DISABLED=$(cat "$HOME"/.brew_programs_disable 2>/dev/null)
+    [ "$(whoami)" = "marcin.wozniak" ] && DISABLED+=$'\n'$(cat "$HOME"/.brew_programs_disable_work 2>/dev/null)
 
     timestamp "Installing brew programs"
     while IFS='' read -r i; do
