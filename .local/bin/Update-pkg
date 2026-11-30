@@ -1,5 +1,5 @@
 #!/opt/homebrew/opt/bash/bin/bash
-# shellcheck disable=2010,2045,2086,2155
+# shellcheck disable=2010,2045,2086,2155,2329
 
 # Path to the zsh folder
 ZSHFOLDER=$HOME/.config/zsh
@@ -12,6 +12,12 @@ mkdir -p $ZSHFOLDER $CONFIG $OHMYZSH
 RED='\033[0;31m'
 GREEN='\033[0;0;32m'
 NC='\033[0m'
+
+# Progress, filled by command_start and err
+STEP=0
+TOTAL=0
+ERRORS=()
+REBOOT=""
 
 # Stable version
 TERRAFORM_VERSION="1.5.7"
@@ -42,7 +48,8 @@ GENTOO="/etc/gentoo-release"
 install=""
 
 if [[ "$(uname)" == "Darwin" ]]; then
-    install="brew install"
+    install="brew install -q"  # no "already installed" warnings
+    export HOMEBREW_NO_ENV_HINTS=1
     sudo=""  # Homebrew prefix is user-owned, npm -g needs no root
 elif [[ -f $GENTOO ]]; then
     install="sudo emerge --update"
@@ -62,34 +69,59 @@ function timestamp() {
 
 function err() {
     echo -e "${RED}[-] $(date +'%F %T') [ERROR] $*${NC}" >&2
+    ERRORS+=("$*")
 }
 
 function command_start() {
-    timestamp "Command $* has been started."
-    if ! "$@"; then
-        err "---------"
-        err "Command $* went wrong."
-        err "---------"
-        # exit
+    local name="${*#install_}" start=$SECONDS errors=${#ERRORS[@]}
+    STEP=$((STEP + 1))
+    echo -e "\n${GREEN}==> [$STEP/$TOTAL] $name${NC}"
+    "$@" || {
+        local rc=$?
+        # the step may have reported the reason itself
+        ((${#ERRORS[@]} > errors)) || err "$name: exit code $rc"
+    }
+    if ((${#ERRORS[@]} == errors)); then
+        echo -e "${GREEN}[OK]${NC} $name ($((SECONDS - start))s)"
+    else
+        echo -e "${RED}[FAILED]${NC} $name ($((SECONDS - start))s)"
     fi
-    timestamp "Command $* has been ended."
+}
+
+function summary() {
+    echo -e "\n${GREEN}==> Summary${NC}: $STEP/$TOTAL steps, ${#ERRORS[@]} errors, $((SECONDS / 60))m $((SECONDS % 60))s"
+    local e
+    for e in "${ERRORS[@]}"; do
+        echo -e "${RED}  - $e${NC}"
+    done
+    [ -n "$REBOOT" ] && echo -e "${RED}  ! Reboot needed to finish the macOS update: sudo shutdown -r now${NC}"
 }
 
 function command_exists() {
     if command -v "$1" > /dev/null 2>&1; then
         timestamp "Command $1 has been found"
     else
-        err "Command $1 has been NOT found"
+        timestamp "Command $1 has been NOT found"
 
         # Return false
         return 1
     fi
 }
 
+function github_latest() {
+    # gh login allows 5000 API requests/h, plain curl only 60; callers grep line by line, so jq splits the JSON
+    local json
+    if json=$(gh api "repos/$1/releases/latest" 2> /dev/null); then
+        jq . <<< "$json"
+    else
+        curl -s "https://api.github.com/repos/$1/releases/latest"
+    fi
+}
+
 function update_pip() {
     # Update the pip
     if [[ "$(uname)" == "Darwin" ]]; then
-        $python -m pip install --upgrade pip --user --no-warn-script-location
+        $python -m pip install --upgrade pip --user --quiet --no-warn-script-location
     elif [[ -f $GENTOO ]]; then
         $install dev-python/pip
     fi
@@ -102,14 +134,18 @@ function install_neovim_module_for_python() {
     # Ruby module for neovim
     # system ruby (2.6) is too old for solargraph, use brew ruby
     if [[ "$(uname)" == "Darwin" ]]; then
-        $install ruby -q && /opt/homebrew/opt/ruby/bin/gem install --bindir ~/.local/share/gem/bin solargraph
+        # RUBYOPT=-W0: rubygems loads two rdoc versions and warns about each constant
+        $install ruby
+        RUBYOPT=-W0 /opt/homebrew/opt/ruby/bin/gem install -q --no-document --bindir ~/.local/share/gem/bin solargraph neovim > /dev/null ||
+            err "Failed to install ruby gems"
     else
-        gem install --user-install solargraph
+        gem install -q --no-document --user-install solargraph neovim > /dev/null || err "Failed to install ruby gems"
     fi
 
     # Node module for neovim
-    npm install @github/copilot-language-server -g
-    npm install tree-sitter-cli -g
+    npm -s install @github/copilot-language-server neovim -g || err "Failed to install npm modules for neovim"
+    # npm 11 skips install scripts unless allowed
+    npm -s install tree-sitter-cli -g --allow-scripts=tree-sitter-cli || err "Failed to install tree-sitter-cli"
 }
 
 function install_node() {
@@ -138,7 +174,7 @@ function install_mdformat() {
 
 function install_ruff() {
     # Install ruff
-    $pip install ruff $PIPEXTPRE
+    $pip install ruff ty $PIPEXTPRE
 }
 
 function install_bash-language-server() {
@@ -171,8 +207,10 @@ function install_terraform_stable() {
     GO111MODULE=on go install github.com/hashicorp/terraform-ls@latest
 
     if [[ "$(uname)" == "Darwin" ]]; then
-        $install tflint -q
-        $install tfenv -q
+        GO111MODULE=on go install github.com/terraform-linters/tflint@latest
+        $install tfenv
+        # from /, so a .terraform-version in the current folder does not count
+        [[ "$(cd / && tfenv version-name 2> /dev/null)" == "$TERRAFORM_VERSION" ]] && return 0
         TFENV_ARCH=amd64 tfenv install "$TERRAFORM_VERSION"
         tfenv use "$TERRAFORM_VERSION"
     else
@@ -185,8 +223,8 @@ function install_terraform() {
     # Install terraform and terraform-ls
     GO111MODULE=on go install github.com/hashicorp/terraform-ls@latest
     if [[ "$(uname)" == "Darwin" ]]; then
-        $install tflint -q
-        $install tfenv -q
+        GO111MODULE=on go install github.com/terraform-linters/tflint@latest
+        $install tfenv
         TFENV_ARCH=amd64 tfenv install latest
         mapfile -t TFENV_VER_ARRAY < <(tfenv list | grep -ioE ' [0-9.]+' | sed -e '1,1d')
         if [ "${#TFENV_VER_ARRAY[@]}" -gt "2" ]; then
@@ -203,11 +241,10 @@ function install_terraform() {
 function install_terragrunt() {
     # Install terragrunt
     if [[ "$(uname)" == "Darwin" ]]; then
-        $install terragrunt -q
+        $install terragrunt
     else
         local REPO="gruntwork-io/terragrunt"
-        local REPO_API=$(curl -s \
-            https://api.github.com/repos/$REPO/releases/latest)
+        local REPO_API=$(github_latest "$REPO")
         local REMOTE_VERSION=$(echo -e "$REPO_API" |
             grep -iEo '"tag_name":.*' |
             sed 's/"tag_name"://g;s/"//g;s/,//g;s/ //g')
@@ -233,7 +270,7 @@ function install_terragrunt() {
 function install_shellcheck() {
     # Install shellcheck
     if [[ "$(uname)" == "Darwin" ]]; then
-        $install shellcheck -q
+        $install shellcheck
     else
         curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
     fi
@@ -242,11 +279,10 @@ function install_shellcheck() {
 function install_marksman() {
     # Install marksman
     if [[ "$(uname)" == "Darwin" ]]; then
-        $install marksman -q
+        $install marksman
     else
         local REPO="artempyanykh/marksman"
-        local REPO_API=$(curl -s \
-            https://api.github.com/repos/$REPO/releases/latest)
+        local REPO_API=$(github_latest "$REPO")
         local REMOTE_RELEASE=$(echo -e "$REPO_API" |
             grep -iEo '"browser_download_url":.*marksman-linux-x64"' |
             sed 's/"browser_download_url"://g;s/"//g;s/,//g;s/ //g')
@@ -261,7 +297,7 @@ function install_marksman() {
 function install_go() {
     # Install the golang
     if [[ "$(uname)" == "Darwin" ]]; then
-        $install golang -q
+        $install golang
     elif [[ -f $GENTOO ]]; then
         $install dev-lang/go
     fi
@@ -308,8 +344,7 @@ function install_fzf() {
     # Install fzf
     local CURRENT_VERSION="0.0.0"
     local REPO="junegunn/fzf"
-    local REPO_API=$(curl -s \
-        https://api.github.com/repos/$REPO/releases/latest)
+    local REPO_API=$(github_latest "$REPO")
     local REMOTE_VERSION=$(echo -e "$REPO_API" |
         grep -iEo '"tag_name":.*' |
         sed 's/"tag_name"://g;s/"//g;s/,//g;s/ //g')
@@ -517,11 +552,15 @@ function install_brew_programs() {
         brew install "$i" --cask --appdir=~/Applications --force || err "Failed to install the $i brew cask program"
     done <"$HOME"/.brew_programs_cask
 
+    # BasicTeX ships without latexmk, which the nvim *.tex save hook needs
+    if [ -x /Library/TeX/texbin/tlmgr ] && [ ! -x /Library/TeX/texbin/latexmk ]; then
+        sudo /Library/TeX/texbin/tlmgr install latexmk collection-fontsrecommended collection-latexrecommended ||
+            err "Failed to install LaTeX packages"
+    fi
+
     for app in ~/Applications/Spotify.app ~/Applications/chatterino.app; do
         [ -e "$app" ] && xattr -r -d com.apple.quarantine "$app"
     done
-
-    brew cleanup --prune=all
 }
 
 function install_prettier() {
@@ -540,8 +579,7 @@ function install_google_cloud_sdk() {
 
 function install_lib_wandio() {
     local REPO="LibtraceTeam/wandio"
-    local REPO_API=$(curl -s \
-        https://api.github.com/repos/$REPO/releases/latest)
+    local REPO_API=$(github_latest "$REPO")
     local REMOTE_VERSION=$(echo -e "$REPO_API" |
         grep -iEo '"tag_name":.*' |
         sed 's/"tag_name"://g;s/"//g;s/,//g;s/ //g')
@@ -567,8 +605,7 @@ function install_bgpreader() {
     local CURRENT_VERSION="0.0.0"
     local REPO="CAIDA/libbgpstream"
     local NAME="${REPO##*/}"
-    local REPO_API=$(curl -s \
-        https://api.github.com/repos/$REPO/releases/latest)
+    local REPO_API=$(github_latest "$REPO")
     local REMOTE_VERSION=$(echo -e "$REPO_API" |
         grep -iEo '"tag_name":.*' |
         sed 's/"tag_name"://g;s/"//g;s/,//g;s/ //g')
@@ -587,7 +624,7 @@ function install_bgpreader() {
         return 0
     else
         $install autoconf automake libtool
-        command_start install_lib_wandio
+        install_lib_wandio || err "Failed to install wandio"
         wget $REMOTE_RELEASE -O $DEST
         tar -xvf $DEST -C /tmp
         cd /tmp/$NAME-* || err "Folder /tmp/$NAME-* has been NOT found"
@@ -602,8 +639,7 @@ function install_bgpreader() {
 
 function install_font_terminess() {
     local REPO="ryanoasis/nerd-fonts"
-    local REPO_API=$(curl -s \
-        https://api.github.com/repos/$REPO/releases/latest)
+    local REPO_API=$(github_latest "$REPO")
     local REMOTE_VERSION=$(echo -e "$REPO_API" |
         grep -iEo '"tag_name":.*' |
         sed 's/"tag_name"://g;s/"//g;s/,//g;s/ //g')
@@ -626,8 +662,7 @@ function install_font_terminess() {
 
 function install_wireguard() {
     local REPO="vaardan/wireguard-macos-app"
-    local REPO_API=$(curl -s \
-        https://api.github.com/repos/$REPO/releases/latest)
+    local REPO_API=$(github_latest "$REPO")
     local REMOTE_VERSION=$(echo -e "$REPO_API" |
         grep -iEo '"tag_name":.*' |
         sed 's/"tag_name"://g;s/"//g;s/,//g;s/ //g')
@@ -653,8 +688,7 @@ function install_alacritty() {
     # Install alacritty from GitHub (the brew cask is disabled: fails the Gatekeeper check)
     [[ "$(uname)" == "Darwin" ]] || return 0
     local REPO="alacritty/alacritty"
-    local REPO_API=$(curl -s \
-        https://api.github.com/repos/$REPO/releases/latest)
+    local REPO_API=$(github_latest "$REPO")
     local REMOTE_VERSION=$(echo -e "$REPO_API" |
         grep -iEo '"tag_name":.*' |
         sed 's/"tag_name"://g;s/"//g;s/,//g;s/ //g;s/^v//')
@@ -704,8 +738,7 @@ function install_mpv() {
     local ARCH="intel"
     [[ "$(uname -m)" == "arm64" ]] && ARCH="arm"
     local MACOS=$(sw_vers -productVersion | cut -d. -f1)
-    local REPO_API=$(curl -s \
-        https://api.github.com/repos/$REPO/releases/latest)
+    local REPO_API=$(github_latest "$REPO")
     local REMOTE_VERSION=$(echo -e "$REPO_API" |
         grep -iEo '"tag_name":.*' |
         sed 's/"tag_name"://g;s/"//g;s/,//g;s/ //g;s/^v//')
@@ -751,7 +784,34 @@ function install_mpv() {
     duti -s io.mpv ts all
 }
 
+function brew_update() {
+    [[ "$(uname)" == "Darwin" ]] || return 0
+    brew update --force
+}
+
+function brew_upgrade() {
+    [[ "$(uname)" == "Darwin" ]] || return 0
+    brew upgrade --force -y
+}
+
+function brew_cleanup() {
+    brew cleanup --prune=all -s
+}
+
+function macos_update() {
+    [[ "$(uname)" == "Darwin" ]] || return 0
+    local log=$(mktemp) status
+    # no -R: the summary tells when a restart is needed
+    yes | sudo softwareupdate -i -a 2>&1 | tee "$log"
+    status=${PIPESTATUS[1]}
+    grep -qi "restart" "$log" && REBOOT="yes"
+    rm -f "$log"
+    return "$status"
+}
+
 function main() {
+    TOTAL=$(declare -f main | grep -c '^ *command_start ')
+    command_start brew_update
     command_start update_pip
     command_start install_neovim_module_for_python
     command_start install_node
@@ -793,6 +853,11 @@ function main() {
     command_start install_alacritty
     command_start install_mpv
     command_start install_wireguard
+    command_start brew_upgrade
+    command_start brew_cleanup
+    command_start macos_update
+    summary
 }
 
-main
+# one line: bash must not read on if the file changes while it runs
+main; exit
