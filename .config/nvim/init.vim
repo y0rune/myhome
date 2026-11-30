@@ -108,7 +108,7 @@ call plug#begin('~/.config/nvim/plugged')
     Plug 'sakhnik/nvim-gdb', { 'do': ':!./install.sh' }
 
     " Ansible yaml
-    Plug 'pearofducks/ansible-vim', { 'do': './UltiSnips/generate.sh' }
+    Plug 'pearofducks/ansible-vim' " no 'do': generate.sh needs ansible + UltiSnips, neither used
     Plug 'Yggdroot/indentLine'
 
     " Terraform
@@ -130,7 +130,7 @@ call plug#begin('~/.config/nvim/plugged')
     Plug 'tpope/vim-fugitive'
 
     " Prettier
-    Plug 'prettier/vim-prettier', { 'do': 'yarn install --frozen-lockfile --production' }
+    Plug 'prettier/vim-prettier', { 'do': 'npm install --omit=dev' }
 
     " Debug
     Plug 'puremourning/vimspector'
@@ -291,7 +291,7 @@ vim.lsp.config('ty', {
 
 vim.lsp.config('ansiblels', {
   cmd = { 'ansible-language-server', '--stdio' },
-  filetypes = { 'yaml.ansible' },
+  filetypes = { 'yaml.ansible', 'ansible' },
   root_markers = { 'ansible.cfg', '.ansible-lint', '.git' },
   settings = {
     ansible = {
@@ -320,7 +320,7 @@ vim.lsp.config('ansiblels', {
 -- Enable servers (remove 'solargraph' if not using Ruby)
 vim.lsp.enable({
   'clangd', 'bashls', 'yamlls', 'ansiblels', 'gopls', 'solargraph',
-  'terraformls', 'tflint', 'marksman', 'rust_analyzer', 'ruff', 'ty'
+  'terraformls', 'tflint', 'marksman', 'rust_analyzer', 'ruff', 'ty', 'texlab'
 })
 
 -- nvim-cmp setup with Tab support
@@ -594,7 +594,10 @@ let g:multi_cursor_skip_key            = '<C-x>'
 let g:multi_cursor_quit_key            = '<Esc>'
 
 " Others
-nnoremap ee :!mupdf $(echo % \| sed 's/tex$/pdf/') & disown<CR><CR>
+if has('mac')
+    " Preview reloads the PDF by itself when it changes
+    nnoremap ee :silent !open -a Preview %:r.pdf<CR>
+endif
 map <C-d> :NvimTreeToggle<CR>
 nnoremap <leader>r :NvimTreeRefresh<CR>
 nnoremap <leader>n :NvimTreeFindFile<CR>
@@ -664,7 +667,6 @@ autocmd BufRead,BufNewFile urls set textwidth=0
 autocmd BufWritePost *.tex silent! execute "!pdflatex --shell-escape -synctex=1 -interaction=nonstopmode % > /dev/null " | redraw!
 autocmd BufWritePost *.tex silent! execute "!latexmk -pdf -silent % > /dev/null" | redraw!
 autocmd BufWritePost *.tex silent! execute "!rm -rf *.fls *.ilg *.nav *.snm *.toc *.idx *.lof *.lot *.synctex.gz *.aux *.fdb_latexmk *.fls *.log *.out > /dev/null" | redraw!
-autocmd BufWritePost *.tex silent! execute "!pkill -HUP mupdf > /dev/null" | redraw!
 
 " Mutt
 autocmd BufRead,BufNewFile /tmp/neomutt* let g:goyo_width=80
