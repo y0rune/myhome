@@ -1,71 +1,137 @@
 #!/bin/bash
 
+# shellcheck source=/dev/null
+source "$HOME"/.local/bin/functions
+
 FOLDER_AUDIOBOOK="/Volumes/Music/Jellyfin/Playlist-Audiobook"
 FOLDER_FAV="/Volumes/Music/Jellyfin/Playlist-Fav"
 FOLDER_DUB="/Volumes/Music/Jellyfin/Playlist-Dub"
 FOLDER_PIANO="/Volumes/Music/Jellyfin/Playlist-Piano"
 FOLDER_DUB_SETS="/Volumes/Music/Jellyfin/Playlist-Dub-Sets"
+FOLDER_MARTA_MARCIN="/Volumes/Music/Jellyfin/Playlist-Marta-Marcin"
 
 # Check if folder exists
-[ ! -d $FOLDER_AUDIOBOOK ] && exit 1
-[ ! -d $FOLDER_DUB ] && exit 1
-[ ! -d $FOLDER_FAV ] && exit 1
-[ ! -d $FOLDER_PIANO ] && exit 1
-[ ! -d $FOLDER_DUB_SETS ] && exit 1
+[ ! -d $FOLDER_AUDIOBOOK ] && err_msg "Folder $FOLDER_AUDIOBOOK does not exist" && exit 1
+[ ! -d $FOLDER_DUB ] && err_msg "Folder $FOLDER_DUB does not exist" && exit 1
+[ ! -d $FOLDER_FAV ] && err_msg "Folder $FOLDER_FAV does not exist" && exit 1
+[ ! -d $FOLDER_PIANO ] && err_msg "Folder $FOLDER_PIANO does not exist" && exit 1
+[ ! -d $FOLDER_DUB_SETS ] && err_msg "Folder $FOLDER_DUB_SETS does not exist" && exit 1
+[ ! -d $FOLDER_MARTA_MARCIN ] && err_msg "Folder $FOLDER_MARTA_MARCIN does not exist" && exit 1
 
 # Remove old files
+timestamp "Removing old errors.txt files"
 rm -rfv $FOLDER_AUDIOBOOK/errors.txt
 rm -rfv $FOLDER_DUB/errors.txt
 rm -rfv $FOLDER_FAV/errors.txt
 rm -rfv $FOLDER_PIANO/errors.txt
 rm -rfv $FOLDER_DUB_SETS/errors.txt
+rm -rfv $FOLDER_MARTA_MARCIN/errors.txt
 
 # Download new files for DUB
-cd $FOLDER_DUB || exit 1
+cd $FOLDER_DUB || {
+    err_msg "Cannot enter $FOLDER_DUB"
+    exit 1
+}
+timestamp "Downloading playlist to $FOLDER_DUB"
 spotdl --user-auth --keep-alive \
     --threads 8 \
     --output "{artist}/{album}/{track-number} - {title}.{output-ext}" \
     download "https://open.spotify.com/playlist/5Y6hRcNinZaoZGiadaXDEC?si=78d89f9a1a974fdf" \
     --print-errors \
     --save-errors $FOLDER_DUB/errors.txt \
-    --yt-dlp-args no-check-certificates
+    --yt-dlp-args no-check-certificates ||
+    err_msg "Download to $FOLDER_DUB failed"
 
 # Download new files for NEW
-cd $FOLDER_FAV || exit 1
+cd $FOLDER_FAV || {
+    err_msg "Cannot enter $FOLDER_FAV"
+    exit 1
+}
+timestamp "Downloading playlist to $FOLDER_FAV"
 spotdl --user-auth --keep-alive \
     --threads 8 \
     --output "{artist}/{album}/{track-number} - {title}.{output-ext}" \
     download "https://open.spotify.com/playlist/2P063NZZOPC9gvZrPAHZh9?si=33c34cdd981c4949" \
     --print-errors \
     --save-errors $FOLDER_FAV/errors.txt \
-    --yt-dlp-args no-check-certificates
+    --yt-dlp-args no-check-certificates ||
+    err_msg "Download to $FOLDER_FAV failed"
+
+cd $FOLDER_MARTA_MARCIN || {
+    err_msg "Cannot enter $FOLDER_MARTA_MARCIN"
+    exit 1
+}
+timestamp "Downloading playlist to $FOLDER_MARTA_MARCIN"
+spotdl --user-auth --keep-alive \
+    --threads 8 \
+    --output "{artist}/{album}/{track-number} - {title}.{output-ext}" \
+    download "https://open.spotify.com/playlist/0rWaTny6n14sJ7xuHrtsUN?si=b3d1909c2bfc4c21" \
+    --print-errors \
+    --save-errors $FOLDER_MARTA_MARCIN/errors.txt \
+    --yt-dlp-args no-check-certificates ||
+    err_msg "Download to $FOLDER_MARTA_MARCIN failed"
 
 # Sync to Jellyfin
+timestamp "Syncing $FOLDER_AUDIOBOOK to Jellyfin Audiobook"
 rsync -h --progress --recursive --ignore-existing \
-    $FOLDER_AUDIOBOOK/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Audiobook
+    $FOLDER_AUDIOBOOK/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Audiobook ||
+    err_msg "Sync of Audiobook failed"
 
+timestamp "Syncing $FOLDER_DUB to Jellyfin Dub"
 rsync -h --progress --recursive --ignore-existing \
-    $FOLDER_DUB/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Dub
+    $FOLDER_DUB/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Dub ||
+    err_msg "Sync of Dub failed"
 
+timestamp "Syncing $FOLDER_FAV to Jellyfin Fav"
 rsync -h --progress --recursive --ignore-existing \
-    $FOLDER_FAV/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Fav
+    $FOLDER_FAV/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Fav ||
+    err_msg "Sync of Fav failed"
 
+timestamp "Syncing $FOLDER_PIANO to Jellyfin Piano"
 rsync -h --progress --recursive --ignore-existing \
-    $FOLDER_PIANO/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Piano
+    $FOLDER_PIANO/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Piano ||
+    err_msg "Sync of Piano failed"
 
+timestamp "Syncing $FOLDER_DUB_SETS to Jellyfin Dub-Sets"
 rsync -h --progress --recursive --ignore-existing \
-    $FOLDER_DUB_SETS/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Dub-Sets
+    $FOLDER_DUB_SETS/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Dub-Sets ||
+    err_msg "Sync of Dub-Sets failed"
+
+timestamp "Syncing $FOLDER_MARTA_MARCIN to Jellyfin Marta-Marcin"
+rsync -h --progress --recursive --ignore-existing \
+    $FOLDER_MARTA_MARCIN/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Marta-Marcin ||
+    err_msg "Sync of Marta-Marcin failed"
 
 # Generate playlist
-ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Audiobook; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u"
+timestamp "Generating playlist Audiobook"
+ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Audiobook; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u" ||
+    err_msg "Playlist Audiobook failed"
 
-ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Dub; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u"
+timestamp "Generating playlist Dub"
+ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Dub; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u" ||
+    err_msg "Playlist Dub failed"
 
-ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Fav; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u"
+timestamp "Generating playlist Fav"
+ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Fav; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u" ||
+    err_msg "Playlist Fav failed"
 
-ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Piano; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u"
+timestamp "Generating playlist Piano"
+ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Piano; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u" ||
+    err_msg "Playlist Piano failed"
 
-ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Dub-Sets; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u"
+timestamp "Generating playlist Dub-Sets"
+ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Dub-Sets; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u" ||
+    err_msg "Playlist Dub-Sets failed"
+
+timestamp "Generating playlist Marta-Marcin"
+ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Marta-Marcin; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u" ||
+    err_msg "Playlist Marta-Marcin failed"
 
 # Fix permissions
-ssh docker-de -t 'chown docker-user: /mnt/HC_Volume_34966154/jellifin -R'
+timestamp "Fixing permissions"
+ssh docker-de -t 'chown docker-user: /mnt/HC_Volume_34966154/jellifin -R' || {
+    err_msg "Fixing permissions failed"
+    exit 1
+}
+
+timestamp "Done"
