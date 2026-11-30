@@ -330,16 +330,6 @@ function install_awscli() {
     $install awscli
 }
 
-function install_ytdlp() {
-    # Install yt-dlp
-    $pip install yt-dlp $PIPEXTPRE
-}
-
-function install_spotifydl() {
-    # Install spotify_dl
-    $pip install spotdl $PIPEXTPRE
-}
-
 function install_fzf() {
     # Install fzf
     local CURRENT_VERSION="0.0.0"
@@ -418,11 +408,6 @@ function install_zsh_addons() {
     curl -s https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/plugins/aws/aws.plugin.zsh -o "$ZSHFOLDER"/aws/aws.plugin.zsh && timestamp "Downloaded the newest version of aws plugin for zsh"
     curl -s https://raw.githubusercontent.com/Azure/azure-cli/dev/az.completion -o "$ZSHFOLDER"/azure-cli/az.completion && timestamp "Downloaded the newest version of az plugin for zsh"
 
-}
-
-function install_speedtest() {
-    # Install speedtest-cli
-    $pip install speedtest-cli $PIPEXTPRE
 }
 
 function install_gh_cli() {
@@ -833,10 +818,7 @@ function main() {
     command_start install_azure_cli
     # command_start install_ansible
     command_start install_ansible-language-server
-    command_start install_ytdlp
-    command_start install_spotifydl
     command_start install_awscli
-    command_start install_speedtest
     command_start install_gh_cli
     command_start install_kubernetes
     command_start install_rust
