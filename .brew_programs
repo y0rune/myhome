@@ -3,6 +3,7 @@ coreutils
 dockutil
 duti
 fastfetch
+fd
 ffmpeg
 git
 gnu-sed
@@ -17,12 +18,15 @@ mtr
 neovim
 newsraft
 parallel
+pi-coding-agent
 pinentry-mac
 ripgrep
 rsync
 taplo
 telnet
+termusic
 texinfo
+texlab
 tmux
 tree
 uv
