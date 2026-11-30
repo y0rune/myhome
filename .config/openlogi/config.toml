@@ -178,7 +178,7 @@ sidetone = false
 g_keys = false
 m_keys = false
 macro_record = false
-change_host = true
+change_host = false
 
 [devices."unit:ca9d0b68".bindings]
 Forward = "PreviousDesktop"
@@ -209,4 +209,4 @@ sidetone = false
 g_keys = false
 m_keys = false
 macro_record = false
-change_host = true
+change_host = false
