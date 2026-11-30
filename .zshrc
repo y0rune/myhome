@@ -141,6 +141,7 @@ if [[ "$(uname)" == "Darwin" ]]; then
     export PATH="/opt/homebrew/bin:$PATH"
     export PATH="/opt/homebrew/opt/ruby/bin:$PATH"
     export PATH="$PATH:$HOME/.local/share/gem/bin"
+    [ -d /Library/TeX/texbin ] && export PATH="$PATH:/Library/TeX/texbin"
     export LDFLAGS="-L/opt/homebrew/Cellar/openssl@3/$OPENSSLVER/lib"
     export CPPFLAGS="-I/opt/homebrew/Cellar/openssl@3/$OPENSSLVER/include"
     export PKG_CONFIG_PATH="/opt/homebrew/openssl@3/$OPENSSLVER/lib/pkgconfig"
@@ -165,7 +166,7 @@ if [[ "$(uname)" == "Darwin" ]]; then
     alias date='gdate'
 
     alias lsblk="diskutil list"
-    alias Update="$HOME/.local/bin/Update-pkg; brew update --force; brew upgrade --force -y; brew cleanup --prune=all -s; yes | sudo softwareupdate -i -a -R"
+    alias Update="$HOME/.local/bin/Update-pkg"
     alias ls="ls -Gh"
     alias mpv="mpv --ytdl-raw-options="yes-playlist=" --no-resume-playback --ytdl-format='bestvideo+bestaudio/best'"
     alias code="open -a 'Visual Studio Code'"
