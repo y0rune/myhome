@@ -15,7 +15,7 @@ bindings = [
 ]
 
 [window]
-opacity = 1.0
+opacity = 0.95
 # decorations = "Buttonless"
 
 ##############################
@@ -46,7 +46,7 @@ opacity = 1.0
 ##############################
 # Comic code
 [font]
-size = 18
+size = 20
 
 [font.normal]
 family = "Comic Code Ligatures"
