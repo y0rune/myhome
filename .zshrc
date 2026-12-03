@@ -250,3 +250,6 @@ export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES
 
 # Error with Delinea - Linux
 [ -f "/etc/ssl/certs/ca-certificates.crt" ] && export REQUESTS_CA_BUNDLE='/etc/ssl/certs/ca-certificates.crt'
+
+# macOS launchd ssh-agent: some terminals do not inherit SSH_AUTH_SOCK
+if [ ! -S "$SSH_AUTH_SOCK" ]; then for s in /var/run/com.apple.launchd.*/Listeners(N); do export SSH_AUTH_SOCK=$s; break; done; fi
