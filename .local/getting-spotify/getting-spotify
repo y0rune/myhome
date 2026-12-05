@@ -2,9 +2,14 @@
 
 # shellcheck source=/dev/null
 source "$HOME"/.local/bin/functions
+source "$HOME/.password"
+
+# Stay off the share: on macOS smbfs, a cwd or listing inside it makes NFC name
+# lookups fail (spotdl then hits FileExistsError on accented folders)
+cd / || exit 1
 
 VENV="$HOME/.local/getting-spotify/.venv"
-SPOTDL="$VENV/bin/spotdl"
+SPOTDL=("$VENV/bin/spotdl" --client-id "$SPOTIFY_CLIENT_ID" --client-secret "$SPOTIFY_CLIENT_SECRET")
 
 FOLDER_AUDIOBOOK="/Volumes/Music/Jellyfin/Playlist-Audiobook"
 FOLDER_FAV="/Volumes/Music/Jellyfin/Playlist-Fav"
@@ -24,7 +29,7 @@ FOLDER_RELIGIJNE="/Volumes/Music/Jellyfin/Playlist-Religijne"
 [ ! -d $FOLDER_RELIGIJNE ] && err_msg "Folder $FOLDER_RELIGIJNE does not exist" && exit 1
 
 # yt-dlp goes stale fast, so update the venv on every run
-if ! "$SPOTDL" --version > /dev/null 2>&1; then
+if ! "${SPOTDL[@]}" --version > /dev/null 2>&1; then
     timestamp "Creating venv $VENV"
     python3 -m venv --clear "$VENV" || {
         err_msg "Cannot create $VENV"
@@ -34,9 +39,50 @@ fi
 timestamp "Updating spotdl and yt-dlp"
 "$VENV/bin/python" -m pip install --quiet --upgrade pip spotdl yt-dlp ||
     err_msg "Update of spotdl failed"
-"$SPOTDL" --version > /dev/null 2>&1 || {
+"${SPOTDL[@]}" --version > /dev/null 2>&1 || {
     err_msg "spotdl does not work"
     exit 1
+}
+
+# spotdl makes 3 Spotify API calls per track, even for files it then skips, which
+# ends in a rate limit of hours. List what is on disk so --archive filters it first.
+ARCHIVE=$(mktemp) || exit 1
+trap 'rm -f "$ARCHIVE"' EXIT
+build_archive() {
+    timestamp "Listing tracks already in $1"
+    "$VENV/bin/python" - "$1" > "$ARCHIVE" << 'PY' || err_msg "Listing tracks in $1 failed"
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from mutagen.id3 import ID3
+
+
+def url(path):
+    try:
+        return ID3(path)["WOAS"].url
+    except Exception:  # unreadable or no URL: let spotdl decide
+        return None
+
+
+with ThreadPoolExecutor(16) as pool:
+    print(*sorted({u for u in pool.map(url, Path(sys.argv[1]).rglob("*.mp3")) if u}), sep="\n")
+PY
+    timestamp "Found $(grep -c open.spotify.com/track/ "$ARCHIVE") tracks"
+    # The listing breaks NFC lookups until the share is mounted again
+    remount_music
+    [ -d "$1" ] || {
+        err_msg "Folder $1 is gone after remount"
+        exit 1
+    }
+}
+remount_music() {
+    local src
+    src=$(mount | awk '$3 == "/Volumes/Music" {print $1}')
+    timestamp "Remounting /Volumes/Music"
+    diskutil quiet unmount /Volumes/Music &&
+        osascript -e "mount volume \"smb:$src\"" > /dev/null ||
+        err_msg "Remount of /Volumes/Music failed"
 }
 
 # Remove old files
@@ -49,14 +95,12 @@ rm -rfv $FOLDER_DUB_SETS/errors.txt
 rm -rfv $FOLDER_MARTA_MARCIN/errors.txt
 
 # Download new files for DUB
-cd $FOLDER_DUB || {
-    err_msg "Cannot enter $FOLDER_DUB"
-    exit 1
-}
+build_archive "$FOLDER_DUB"
 timestamp "Downloading playlist to $FOLDER_DUB"
-"$SPOTDL" --user-auth --keep-alive \
+"${SPOTDL[@]}" --user-auth --keep-alive \
     --threads 8 \
-    --output "{artist}/{album}/{track-number} - {title}.{output-ext}" \
+    --archive "$ARCHIVE" \
+    --output "$FOLDER_DUB/{artist}/{album}/{track-number} - {title}.{output-ext}" \
     download "https://open.spotify.com/playlist/5Y6hRcNinZaoZGiadaXDEC?si=78d89f9a1a974fdf" \
     --print-errors \
     --save-errors $FOLDER_DUB/errors.txt \
@@ -64,75 +108,79 @@ timestamp "Downloading playlist to $FOLDER_DUB"
     err_msg "Download to $FOLDER_DUB failed"
 
 # Download new files for NEW
-cd $FOLDER_FAV || {
-    err_msg "Cannot enter $FOLDER_FAV"
-    exit 1
-}
+build_archive "$FOLDER_FAV"
 timestamp "Downloading playlist to $FOLDER_FAV"
-"$SPOTDL" --user-auth --keep-alive \
+"${SPOTDL[@]}" --user-auth --keep-alive \
     --threads 8 \
-    --output "{artist}/{album}/{track-number} - {title}.{output-ext}" \
+    --archive "$ARCHIVE" \
+    --output "$FOLDER_FAV/{artist}/{album}/{track-number} - {title}.{output-ext}" \
     download "https://open.spotify.com/playlist/2P063NZZOPC9gvZrPAHZh9?si=33c34cdd981c4949" \
     --print-errors \
     --save-errors $FOLDER_FAV/errors.txt \
     --yt-dlp-args no-check-certificates ||
     err_msg "Download to $FOLDER_FAV failed"
 
-cd $FOLDER_MARTA_MARCIN || {
-    err_msg "Cannot enter $FOLDER_MARTA_MARCIN"
-    exit 1
-}
+build_archive "$FOLDER_MARTA_MARCIN"
 timestamp "Downloading playlist to $FOLDER_MARTA_MARCIN"
-"$SPOTDL" --user-auth --keep-alive \
+"${SPOTDL[@]}" --user-auth --keep-alive \
     --threads 8 \
-    --output "{artist}/{album}/{track-number} - {title}.{output-ext}" \
+    --archive "$ARCHIVE" \
+    --output "$FOLDER_MARTA_MARCIN/{artist}/{album}/{track-number} - {title}.{output-ext}" \
     download "https://open.spotify.com/playlist/0rWaTny6n14sJ7xuHrtsUN?si=b3d1909c2bfc4c21" \
     --print-errors \
     --save-errors $FOLDER_MARTA_MARCIN/errors.txt \
     --yt-dlp-args no-check-certificates ||
     err_msg "Download to $FOLDER_MARTA_MARCIN failed"
 
-# Sync to Jellyfin
-timestamp "Syncing $FOLDER_AUDIOBOOK to Jellyfin Audiobook"
-rsync -h --progress --recursive --ignore-existing \
-    $FOLDER_AUDIOBOOK/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Audiobook ||
-    err_msg "Sync of Audiobook failed"
+# Convert new mp4 to mp3 next to it (the mp4 stays); .part keeps a broken run from leaving a cut mp3
+convert_mp4() {
+    timestamp "Converting mp4 to mp3 in $1"
+    find "$1" -type f -iname '*.mp4' -print0 | while IFS= read -r -d '' f; do
+        out="${f%.*}.mp3"
+        [ -s "$out" ] && continue
+        timestamp "Converting $f"
+        if ffmpeg -nostdin -v error -y -i "$f" -map 0:a:0 -c:a libmp3lame -b:a 192k \
+            -id3v2_version 3 -f mp3 "$out.part" && mv "$out.part" "$out"; then
+            continue
+        fi
+        rm -f "$out.part"
+        err_msg "Conversion of $f failed"
+    done
+}
+convert_mp4 /Volumes/Music/Jellyfin
 
+# Sync to Jellyfin
 timestamp "Syncing $FOLDER_DUB to Jellyfin Dub"
-rsync -h --progress --recursive --ignore-existing \
+rsync -h --progress --recursive --ignore-existing --exclude='*.[mM][pP]4' --exclude=errors.txt \
     $FOLDER_DUB/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Dub ||
     err_msg "Sync of Dub failed"
 
 timestamp "Syncing $FOLDER_FAV to Jellyfin Fav"
-rsync -h --progress --recursive --ignore-existing \
+rsync -h --progress --recursive --ignore-existing --exclude='*.[mM][pP]4' --exclude=errors.txt \
     $FOLDER_FAV/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Fav ||
     err_msg "Sync of Fav failed"
 
 timestamp "Syncing $FOLDER_PIANO to Jellyfin Piano"
-rsync -h --progress --recursive --ignore-existing \
+rsync -h --progress --recursive --ignore-existing --exclude='*.[mM][pP]4' --exclude=errors.txt \
     $FOLDER_PIANO/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Piano ||
     err_msg "Sync of Piano failed"
 
 timestamp "Syncing $FOLDER_DUB_SETS to Jellyfin Dub-Sets"
-rsync -h --progress --recursive --ignore-existing \
+rsync -h --progress --recursive --ignore-existing --exclude='*.[mM][pP]4' --exclude=errors.txt \
     $FOLDER_DUB_SETS/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Dub-Sets ||
     err_msg "Sync of Dub-Sets failed"
 
 timestamp "Syncing $FOLDER_MARTA_MARCIN to Jellyfin Marta-Marcin"
-rsync -h --progress --recursive --ignore-existing \
+rsync -h --progress --recursive --ignore-existing --exclude='*.[mM][pP]4' --exclude=errors.txt \
     $FOLDER_MARTA_MARCIN/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Marta-Marcin ||
     err_msg "Sync of Marta-Marcin failed"
 
 timestamp "Syncing $FOLDER_RELIGIJNE to Jellyfin Religijne"
-rsync -h --progress --recursive --ignore-existing \
+rsync -h --progress --recursive --ignore-existing --exclude='*.[mM][pP]4' --exclude=errors.txt \
     $FOLDER_RELIGIJNE/* docker-de:/mnt/HC_Volume_34966154/jellifin/media/music/Religijne ||
     err_msg "Sync of Religijne failed"
 
 # Generate playlist
-timestamp "Generating playlist Audiobook"
-ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Audiobook; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u" ||
-    err_msg "Playlist Audiobook failed"
-
 timestamp "Generating playlist Dub"
 ssh docker-de -t "cd /mnt/HC_Volume_34966154/jellifin/media/music/Dub; find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.loss' -o -name '*.aiff' -o -name '*.aif' \) -printf './%P\n' | sort > playlist.m3u" ||
     err_msg "Playlist Dub failed"
