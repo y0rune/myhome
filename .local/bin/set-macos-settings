@@ -290,64 +290,6 @@ else
 fi
 
 # ============================================================
-# Keyboard mapping: swap grave/tilde and non-US key
-# ============================================================
-
-TILDE_SCRIPT="${HOME}/.tilde-switch"
-PLIST_PATH="/Library/LaunchDaemons/org.custom.tilde-switch.plist"
-
-echo "Configuring keyboard mapping..."
-
-# Create persistent mapping script
-cat > "${TILDE_SCRIPT}" << 'EOF'
-#!/usr/bin/env bash
-/usr/bin/hidutil property --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x700000035,"HIDKeyboardModifierMappingDst":0x700000064},{"HIDKeyboardModifierMappingSrc":0x700000064,"HIDKeyboardModifierMappingDst":0x700000035}]}'
-EOF
-
-chmod 755 "${TILDE_SCRIPT}"
-
-# Apply mapping immediately
-"${TILDE_SCRIPT}"
-
-# ============================================================
-# Persistent keyboard mapping at startup
-# ============================================================
-
-echo "Installing keyboard mapping LaunchDaemon..."
-
-sudo tee "${PLIST_PATH}" > /dev/null << EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>org.custom.tilde-switch</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>${TILDE_SCRIPT}</string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <false/>
-</dict>
-</plist>
-EOF
-
-# Set ownership and permissions
-sudo chown root:wheel "${PLIST_PATH}"
-sudo chmod 644 "${PLIST_PATH}"
-
-# Validate plist
-plutil -lint "${PLIST_PATH}"
-
-# Reload LaunchDaemon
-sudo launchctl bootout system "${PLIST_PATH}" 2> /dev/null || true
-sudo launchctl bootstrap system "${PLIST_PATH}"
-
-echo "Keyboard mapping LaunchDaemon installed."
-
-# ============================================================
 # Apply changes
 # ============================================================
 
@@ -394,10 +336,8 @@ echo "  - Software updates: daily schedule"
 echo "  - TextEdit: plain text and UTF-8"
 echo "  - User Library directory: visible"
 echo "  - Terminus Nerd Font: installed or already present"
-echo "  - Keyboard mapping: applied and configured at startup"
 echo ""
 echo "NOTE:"
 echo "  - Some settings may require logging out or restarting."
 echo "  - Disabling quarantine metadata reduces macOS security."
-echo "  - Keyboard mapping behaviour depends on macOS and the keyboard."
 echo "============================================================"
