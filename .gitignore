@@ -244,6 +244,9 @@
 .zcompdump-Gentoo-5.8
 .zsh_history
 .zsh_sessions/
+/.azure
+/.bash_profile.*
+/.config/openlogi/config.toml.backup.*
 /.local/bin/homelab-audit
 /.local/bin/homelab-lib.sh*
 /.local/bin/kb-guest*
@@ -257,6 +260,8 @@
 /.local/bin/rm-vm*
 /.local/bin/rm-wg-peer*
 /.local/bin/setup-autoupdate*
+/.ssh.backup-*
+/.zshrc.bak*
 Applications/
 Cisco Packet Tracer 8.0.0
 Desktop/

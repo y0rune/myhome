@@ -1,8 +1,10 @@
 [user]
     name = Marcin Woźniak
     email = y0rune@aol.com
-    signingkey = D34FB8A44F324B8A
+	signingkey = 05CA1602D7F01717!
 
 [include]
     path = ~/.gituser.config
     path = ~/.gitconfig.local
+[commit]
+	gpgsign = true
