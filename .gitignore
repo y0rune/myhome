@@ -1,3 +1,4 @@
+*bak*
 .CFUserTextEncoding
 .DS_Store
 .Trash
@@ -261,7 +262,6 @@
 /.local/bin/rm-wg-peer*
 /.local/bin/setup-autoupdate*
 /.ssh.backup-*
-/.zshrc.bak*
 Applications/
 Cisco Packet Tracer 8.0.0
 Desktop/
